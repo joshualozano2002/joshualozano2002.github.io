@@ -12,8 +12,10 @@
  * ids and can tell you nothing about either. Without the passphrase there is
  * no item name, no buyer name, not even a count you can attribute.
  *
- * The passphrase lives in sessionStorage, not localStorage: close the tab and
- * shopping mode is gone.
+ * The code is remembered on the device (localStorage), one per list, so a
+ * relative does not have to type it again every visit. LEAVE forgets it.
+ * The shopper's name is remembered once and shared by every list, so it
+ * only has to be typed the first time.
  */
 import { GIFTS_URL } from './gifts-config'
 
@@ -29,8 +31,36 @@ const ITERATIONS = 150_000
 /** Per list, so unlocking one list never quietly unlocks another. */
 export const sessionKey = (scope) => (scope ? `xmas-crew-${scope}` : 'xmas-crew')
 
-const hex = (buf) =>
-  [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
+/** The shopper's name, shared by every list. */
+export const NAME_KEY = 'xmas-name'
+
+/** Storage that may not exist (private mode, blocked site data): never throws. */
+export const store = {
+  get(key) {
+    try {
+      return localStorage.getItem(key) ?? sessionStorage.getItem(key)
+    } catch {
+      return null
+    }
+  },
+  set(key, value) {
+    try {
+      localStorage.setItem(key, value)
+    } catch {
+      /* private mode: shopping still works, it just will not be remembered */
+    }
+  },
+  remove(key) {
+    try {
+      localStorage.removeItem(key)
+      sessionStorage.removeItem(key)
+    } catch {
+      /* nothing to clear */
+    }
+  },
+}
+
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
 
 const sha256Hex = async (s) => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)))
 

@@ -7,7 +7,9 @@ import { withBase } from '../site'
 import SnowGlobe from '../christmas/SnowGlobe'
 import NotFound from './NotFound'
 import {
+  NAME_KEY,
   sessionKey,
+  store,
   clearClaim,
   configured,
   fetchClaims,
@@ -83,6 +85,7 @@ function useShopping(scope) {
     async (passphrase, name, { remember = true } = {}) => {
       setStatus('opening')
       setError('')
+      if (name.trim()) store.set(NAME_KEY, name.trim())
       try {
         const derived = await unlock(passphrase, scope)
         const found = await fetchClaims(derived)
@@ -90,11 +93,7 @@ function useShopping(scope) {
         setClaims(found)
         setStatus('open')
         if (remember) {
-          try {
-            sessionStorage.setItem(sessionKey(scope), JSON.stringify({ passphrase, name }))
-          } catch {
-            /* private mode — shopping still works, it just will not persist */
-          }
+          store.set(sessionKey(scope), JSON.stringify({ passphrase }))
         }
         return true
       } catch (e) {
@@ -107,26 +106,26 @@ function useShopping(scope) {
   )
 
   const close = useCallback(() => {
-    try {
-      sessionStorage.removeItem(sessionKey(scope))
-    } catch {
-      /* nothing to clear */
-    }
+    store.remove(sessionKey(scope))
     setCrew(null)
     setClaims(new Map())
     setStatus('locked')
     setError('')
   }, [scope])
 
-  // Restore within the tab, so moving around does not mean re-entering the code.
+  // Restore on return, so coming back does not mean re-entering the code.
   useEffect(() => {
     let saved
     try {
-      saved = JSON.parse(sessionStorage.getItem(sessionKey(scope)) || 'null')
+      saved = JSON.parse(store.get(sessionKey(scope)) || 'null')
     } catch {
       saved = null
     }
-    if (saved?.passphrase) open(saved.passphrase, saved.name ?? '', { remember: false })
+    // The name comes from the shared slot, so it follows the shopper from
+    // one list to the other; older saves carried it alongside the code.
+    if (saved?.passphrase) {
+      open(saved.passphrase, store.get(NAME_KEY) ?? saved.name ?? '', { remember: false })
+    }
   }, [open, scope])
 
   const toggle = useCallback(
@@ -157,6 +156,10 @@ function ShoppingPanel({ shopping, list }) {
   const [showForm, setShowForm] = useState(false)
   const [code, setCode] = useState('')
   const [name, setName] = useState('')
+
+  // Prefill the name typed on any list before. Read on mount, not during
+  // render, because the page is prerendered where there is no storage.
+  useEffect(() => setName((n) => n || store.get(NAME_KEY) || ''), [])
   const { status, error, claims, crew } = shopping
 
   if (!configured) return null
@@ -182,7 +185,8 @@ function ShoppingPanel({ shopping, list }) {
         </div>
         <p className="mt-3 text-sm leading-relaxed text-dim text-pretty">
           Tick anything you are buying so nobody doubles up. {list.name} cannot see any of this — it
-          is encrypted with the family code before it leaves your browser.
+          is encrypted with the family code before it leaves your browser. This device remembers
+          your code until you tap LEAVE.
         </p>
         {error ? (
           <p className="readout mt-3 text-[11px] text-beacon">{error.toUpperCase()}</p>
