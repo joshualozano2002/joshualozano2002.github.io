@@ -758,7 +758,7 @@ function Row({ item, list, lit, tone, shopping, rank }) {
             dated, because a code that has quietly expired is worse than none.
           */}
           {item.deal ? (
-            <div className="relative z-10 mt-3 rounded-xs border-2 border-amber bg-amber/10 p-3 opacity-100 sm:p-4">
+            <div className="clear-both mt-3 rounded-xs border-2 border-amber bg-amber/10 p-3 pt-3 sm:p-4">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <span className="readout rounded-xs bg-amber px-2 py-1 text-[11px] font-bold tracking-[0.18em] text-[#1a1004]">
                   ★ DEAL
