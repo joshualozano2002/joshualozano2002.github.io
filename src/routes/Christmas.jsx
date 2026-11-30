@@ -746,6 +746,31 @@ function Row({ item, list, lit, tone, shopping, rank }) {
             </ul>
           ) : null}
 
+          {/*
+            A discount code worth acting on. Loud on purpose, and always
+            dated, because a code that has quietly expired is worse than none.
+          */}
+          {item.deal ? (
+            <div className="relative z-10 mt-3 rounded-xs border-2 border-amber bg-amber/10 p-3 opacity-100 sm:p-4">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <span className="readout rounded-xs bg-amber px-2 py-1 text-[11px] font-bold tracking-[0.18em] text-[#1a1004]">
+                  ★ DEAL
+                </span>
+                <span className="text-base font-semibold text-ink">{item.deal.text}</span>
+              </div>
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <span className="label text-[11px]">Code</span>
+                <code className="readout rounded-xs border-2 border-dashed border-amber px-3 py-1 text-lg font-bold tracking-[0.2em] text-amber">
+                  {item.deal.code}
+                </code>
+              </div>
+              <p className="mt-2.5 text-xs leading-relaxed text-dim">
+                <span className="font-semibold text-beacon">Might be expired.</span> Seen{' '}
+                {item.deal.seen}. Check that it still works at checkout.
+              </p>
+            </div>
+          ) : null}
+
           {item.note ? (
             <p className="mt-2.5 max-w-prose text-sm leading-relaxed text-dim text-pretty">
               {item.note}

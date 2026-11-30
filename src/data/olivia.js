@@ -72,6 +72,7 @@ export const olivia = {
           tone: 'amber',
           low: 58,
           high: 63,
+          deal: { text: '30% off at Color Wow', code: 'CYBER', seen: 'Nov 30, 2026' },
           href: 'https://colorwowhair.com/products/dream-coat-supernatural-spray',
           source: 'Color Wow',
         },
