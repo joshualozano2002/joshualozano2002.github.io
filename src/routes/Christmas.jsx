@@ -189,10 +189,15 @@ function useShopping(scope) {
   return { crew, claims, status, error, open, close, toggle, addPick, removePick }
 }
 
-/** Every pick for one item, in the order they were made. */
+/**
+ * Every pick for one item, in the order they were made. Includes a claim
+ * made with the plain "I'm buying this" button before the item allowed
+ * several buyers: it is stored under the item id itself, and dropping it
+ * would hide that someone is already getting one.
+ */
 const picksFor = (claims, itemId) =>
   [...claims]
-    .filter(([slot, c]) => c.item === itemId && slot !== itemId)
+    .filter(([, c]) => c.item === itemId)
     .map(([slot, c]) => ({ slot, ...c }))
     .sort((a, b) => a.at - b.at)
 
