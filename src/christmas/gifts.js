@@ -145,7 +145,16 @@ const reachable = async (url, init) => {
   return res
 }
 
-/** Map of item id -> { name, at }. Throws if the worker cannot be reached. */
+/**
+ * Map of slot -> { item, name, choice, at }. Throws if the worker cannot be
+ * reached.
+ *
+ * A slot is the item id for an ordinary item, which only one person buys.
+ * Items that several people can each buy one of (gift cards, clothes) get a
+ * fresh slot per pick, so picks sit side by side instead of replacing each
+ * other. Claims saved before slots existed carry no slot and fall back to
+ * their item id, which is exactly what they were keyed by.
+ */
 export async function fetchClaims({ listId, key }) {
   const res = await reachable(`${GIFTS_URL}/gifts/${listId}`, { cache: 'no-store' })
   let claims = []
@@ -158,20 +167,27 @@ export async function fetchClaims({ listId, key }) {
   const out = new Map()
   for (const c of claims) {
     const value = await unseal(key, c.blob)
-    if (value?.item) out.set(value.item, { name: value.name ?? '', at: value.at ?? 0 })
+    if (!value?.item) continue
+    out.set(value.slot ?? value.item, {
+      item: value.item,
+      name: value.name ?? '',
+      choice: value.choice ?? '',
+      at: value.at ?? 0,
+    })
   }
   return out
 }
 
-export async function setClaim({ listId, key }, item, name) {
-  await reachable(`${GIFTS_URL}/gifts/${listId}/${await claimId(listId, item)}`, {
+/** `claim` is { item, name, choice? }; `slot` is where it is stored. */
+export async function setClaim({ listId, key }, slot, claim) {
+  await reachable(`${GIFTS_URL}/gifts/${listId}/${await claimId(listId, slot)}`, {
     method: 'PUT',
-    body: await seal(key, { item, name, at: Date.now() }),
+    body: await seal(key, { ...claim, slot, at: Date.now() }),
   })
 }
 
-export async function clearClaim({ listId }, item) {
-  await reachable(`${GIFTS_URL}/gifts/${listId}/${await claimId(listId, item)}`, {
+export async function clearClaim({ listId }, slot) {
+  await reachable(`${GIFTS_URL}/gifts/${listId}/${await claimId(listId, slot)}`, {
     method: 'DELETE',
   })
 }

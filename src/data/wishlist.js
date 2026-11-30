@@ -13,6 +13,11 @@
  * is: green for a firm listed price, red for a promotional one, amber for
  * anything still moving, and mute for anything unpriced.
  *
+ * `multi` marks an item more than one person can each buy one of (gift
+ * cards, clothes). Shopping mode then never shows it as taken; it lists
+ * who is getting what instead, picked from `multi.options` (or the item's
+ * own brand `options`) or typed in as Other.
+ *
  * `needs` lists the ids an item does not work without, which the page shows
  * on both rows. A diskless NAS and surround speakers with no soundbar are
  * the kind of thing someone buys on its own and only then finds out.
@@ -389,12 +394,19 @@ export const joshua = {
       items: [
         {
           id: '25',
+          multi: {},
           name: 'Underwear',
           spec: 'Boxer briefs · multipacks preferred',
           note: 'Comfortable and well made is the whole brief.',
           options: [
-            { label: 'Good value', items: ['Pair of Thieves', 'Calvin Klein', 'Under Armour', '32 Degrees'] },
-            { label: 'Higher-end', items: ['Tommy John', 'SAXX', 'lululemon', 'BN3TH', 'Mack Weldon'] },
+            {
+              label: 'Good value',
+              items: ['Pair of Thieves', 'Calvin Klein', 'Under Armour', '32 Degrees'],
+            },
+            {
+              label: 'Higher-end',
+              items: ['Tommy John', 'SAXX', 'lululemon', 'BN3TH', 'Mack Weldon'],
+            },
           ],
           display: 'Open',
           status: 'Unpriced',
@@ -404,6 +416,7 @@ export const joshua = {
         },
         {
           id: '26',
+          multi: {},
           name: 'Socks',
           spec: 'Cushioned · everyday and athletic',
           options: [
@@ -419,6 +432,7 @@ export const joshua = {
         },
         {
           id: '27',
+          multi: {},
           name: 'Slippers',
           spec: 'No brand required',
           note: 'Comfort, cushioning and build quality over anything else.',

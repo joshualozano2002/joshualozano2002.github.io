@@ -25,6 +25,7 @@ export const olivia = {
       items: [
         {
           id: '01',
+          multi: {},
           name: "DSG women's sweatpants",
           spec: "Women's size XL · any color · any DSG style",
           note: "Dick's own DSG brand, not Nike or another brand sold at Dick's. Any style and any color is fine. The Classic Fleece pants are a good place to start, and DSG is often on sale.",
@@ -38,6 +39,7 @@ export const olivia = {
         },
         {
           id: '02',
+          multi: {},
           name: "Women's pajama set",
           spec: "Women's size XL · any brand · any style",
           note: 'A matching top and bottoms set. Any brand or pattern, as long as it is an XL.',
@@ -88,6 +90,7 @@ export const olivia = {
         },
         {
           id: '06',
+          multi: { options: ['Sephora', 'Ulta', 'Target', 'Gas'] },
           name: 'Gift cards',
           spec: 'Sephora · Ulta · Target · gas',
           note: 'Any one of these four, any amount. A gas card can be for any station.',

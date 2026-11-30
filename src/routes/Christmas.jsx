@@ -135,11 +135,11 @@ function useShopping(scope) {
       // is worse than a rare rollback.
       const previous = new Map(claims)
       const next = new Map(claims)
-      if (taken) next.set(item, { name: crew.name, at: Date.now() })
+      if (taken) next.set(item, { item, name: crew.name, choice: '', at: Date.now() })
       else next.delete(item)
       setClaims(next)
       try {
-        if (taken) await setClaim(crew, item, crew.name)
+        if (taken) await setClaim(crew, item, { item, name: crew.name })
         else await clearClaim(crew, item)
       } catch (e) {
         setClaims(previous)
@@ -149,8 +149,52 @@ function useShopping(scope) {
     [claims, crew],
   )
 
-  return { crew, claims, status, error, open, close, toggle }
+  /**
+   * For items several people can each get one of: adds a pick in its own
+   * slot, so it sits beside everyone else's instead of replacing them.
+   */
+  const addPick = useCallback(
+    async (item, choice) => {
+      if (!crew) return
+      const slot = `${item}#${crypto.randomUUID()}`
+      const previous = new Map(claims)
+      setClaims(new Map(claims).set(slot, { item, name: crew.name, choice, at: Date.now() }))
+      try {
+        await setClaim(crew, slot, { item, name: crew.name, choice })
+      } catch (e) {
+        setClaims(previous)
+        setError(e.message || 'that did not save')
+      }
+    },
+    [claims, crew],
+  )
+
+  const removePick = useCallback(
+    async (slot) => {
+      if (!crew) return
+      const previous = new Map(claims)
+      const next = new Map(claims)
+      next.delete(slot)
+      setClaims(next)
+      try {
+        await clearClaim(crew, slot)
+      } catch (e) {
+        setClaims(previous)
+        setError(e.message || 'that did not save')
+      }
+    },
+    [claims, crew],
+  )
+
+  return { crew, claims, status, error, open, close, toggle, addPick, removePick }
 }
+
+/** Every pick for one item, in the order they were made. */
+const picksFor = (claims, itemId) =>
+  [...claims]
+    .filter(([slot, c]) => c.item === itemId && slot !== itemId)
+    .map(([slot, c]) => ({ slot, ...c }))
+    .sort((a, b) => a.at - b.at)
 
 function ShoppingPanel({ shopping, list }) {
   const [showForm, setShowForm] = useState(false)
@@ -171,7 +215,8 @@ function ShoppingPanel({ shopping, list }) {
           <div className="flex items-center gap-2.5">
             <Lamp color="green" />
             <Label className="text-annunciator">
-              Shopping mode · {claims.size} of {list.totals.items} claimed
+              Shopping mode · {new Set([...claims.values()].map((c) => c.item)).size} of{' '}
+              {list.totals.items} claimed
               {crew.name ? ` · you are ${crew.name}` : ''}
             </Label>
           </div>
@@ -439,9 +484,149 @@ function Thumb({ item, media, className = '' }) {
   )
 }
 
+/**
+ * Claims for items more than one person can buy — gift cards, clothes.
+ *
+ * Nothing is ever "taken" here. Each shopper adds what they are getting,
+ * picked from the item's choices or typed in as Other, and everyone sees
+ * the running list so two people can still avoid the same card.
+ */
+function MultiPicks({ item, shopping }) {
+  const [adding, setAdding] = useState(false)
+  const [choice, setChoice] = useState('')
+  const [other, setOther] = useState('')
+  const picks = picksFor(shopping.claims, item.id)
+  const me = shopping.crew?.name
+  const choices = item.multi.options ?? item.options?.flatMap((o) => o.items) ?? []
+
+  const reset = () => {
+    setAdding(false)
+    setChoice('')
+    setOther('')
+  }
+
+  const save = async () => {
+    const label = choices.length
+      ? choice === 'Other'
+        ? `Other${other.trim() ? `: ${other.trim()}` : ''}`
+        : choice
+      : other.trim()
+    reset()
+    await shopping.addPick(item.id, label)
+  }
+
+  const chip =
+    'readout rounded-xs px-2.5 py-1.5 text-xs font-semibold tracking-[0.08em] transition-colors'
+
+  return (
+    <div className="mt-1 flex w-full flex-col gap-2 sm:items-end">
+      <p className="text-xs text-dim sm:text-right">
+        More than one person can get this. Say what you are getting.
+      </p>
+
+      {picks.length ? (
+        <ul className="flex w-full flex-col gap-1.5 sm:items-end">
+          {picks.map((p) => {
+            const mine = p.name === me
+            return (
+              <li
+                key={p.slot}
+                className={`readout flex w-full items-center justify-between gap-2 rounded-xs px-3 py-2 text-xs font-semibold tracking-[0.08em] sm:w-auto ${
+                  mine
+                    ? 'border-2 border-annunciator bg-annunciator/15 text-annunciator'
+                    : 'bg-amber text-[#1a1004]'
+                }`}
+              >
+                <span>
+                  {mine ? 'YOU' : (p.name || 'SOMEONE').toUpperCase()}
+                  {p.choice ? ` · ${p.choice.toUpperCase()}` : ''}
+                </span>
+                {mine ? (
+                  <button
+                    type="button"
+                    onClick={() => shopping.removePick(p.slot)}
+                    className="min-h-8 px-1 underline-offset-4 hover:underline"
+                    aria-label={`Undo ${p.choice || 'pick'}`}
+                  >
+                    UNDO
+                  </button>
+                ) : null}
+              </li>
+            )
+          })}
+        </ul>
+      ) : null}
+
+      {!adding ? (
+        <button
+          type="button"
+          onClick={() => setAdding(true)}
+          className="readout flex min-h-12 w-full items-center justify-center rounded-xs bg-annunciator px-3 text-sm font-semibold tracking-[0.12em] text-[#04140b] transition-colors hover:brightness-110 sm:min-h-0 sm:py-2.5 sm:text-xs"
+        >
+          {picks.some((p) => p.name === me) ? 'I’M GETTING ANOTHER' : 'I’M GETTING ONE'}
+        </button>
+      ) : (
+        <div className="flex w-full flex-col gap-2 rounded-xs border border-hairline bg-panel p-3">
+          {choices.length ? (
+            <>
+              <span className="label text-[11px]">Which one?</span>
+              <div className="flex flex-wrap gap-1.5">
+                {[...choices, 'Other'].map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setChoice(c)}
+                    aria-pressed={choice === c}
+                    className={`${chip} ${
+                      choice === c
+                        ? 'bg-annunciator text-[#04140b]'
+                        : 'border border-hairline text-dim hover:border-hairline-hot hover:text-ink'
+                    }`}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : null}
+
+          {!choices.length || choice === 'Other' ? (
+            <input
+              type="text"
+              value={other}
+              onChange={(e) => setOther(e.target.value)}
+              placeholder={choices.length ? 'What is it?' : 'What are you getting? (color, style…)'}
+              maxLength={60}
+              className="readout min-h-11 w-full rounded-xs border border-hairline bg-raised px-3 text-base text-ink placeholder:text-mute sm:min-h-0 sm:py-2 sm:text-sm"
+            />
+          ) : null}
+
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={save}
+              disabled={choices.length > 0 && !choice}
+              className="readout min-h-11 flex-1 rounded-xs bg-annunciator px-3 text-xs font-semibold tracking-[0.12em] text-[#04140b] disabled:opacity-40 sm:min-h-0 sm:py-2"
+            >
+              SAVE
+            </button>
+            <button
+              type="button"
+              onClick={reset}
+              className="readout min-h-11 rounded-xs border border-hairline px-3 text-xs tracking-[0.12em] text-dim hover:text-ink sm:min-h-0 sm:py-2"
+            >
+              CANCEL
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function Row({ item, list, lit, tone, shopping, rank }) {
   const deps = dependencies(item, list)
-  const claim = shopping.status === 'open' ? shopping.claims.get(item.id) : null
+  const claim = shopping.status === 'open' && !item.multi ? shopping.claims.get(item.id) : null
   const taken = Boolean(claim)
   const mine = taken && claim.name === shopping.crew?.name
 
@@ -531,7 +716,11 @@ function Row({ item, list, lit, tone, shopping, rank }) {
           <div className="clear-both" />
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-2 sm:w-44 sm:flex-col sm:flex-nowrap sm:items-end sm:gap-1.5">
+        <div
+          className={`flex shrink-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-2 sm:flex-col sm:flex-nowrap sm:items-end sm:gap-1.5 ${
+            item.multi && shopping.status === 'open' ? 'sm:w-60' : 'sm:w-44'
+          }`}
+        >
           <span className="readout text-base sm:text-lg" style={{ color: accentVar(item.tone) }}>
             {item.display}
           </span>
@@ -542,14 +731,18 @@ function Row({ item, list, lit, tone, shopping, rank }) {
             clickable, which meant a relative could wipe another relative's
             claim just by prodding at it to see what it did.
           */}
-          {shopping.status === 'open' && taken && !mine ? (
+          {shopping.status === 'open' && item.multi ? (
+            <MultiPicks item={item} shopping={shopping} />
+          ) : null}
+
+          {shopping.status === 'open' && !item.multi && taken && !mine ? (
             <span className="readout mt-1 flex min-h-12 w-full items-center justify-center gap-2 rounded-xs bg-beacon px-3 text-center text-sm font-semibold tracking-[0.12em] text-[#1a0806] sm:min-h-0 sm:py-2.5 sm:text-xs">
               <span aria-hidden="true">✓</span>
               TAKEN{claim.name ? ` BY ${claim.name.toUpperCase()}` : ''}
             </span>
           ) : null}
 
-          {shopping.status === 'open' && !(taken && !mine) ? (
+          {shopping.status === 'open' && !item.multi && !(taken && !mine) ? (
             <button
               type="button"
               onClick={() => shopping.toggle(item.id, !taken)}
