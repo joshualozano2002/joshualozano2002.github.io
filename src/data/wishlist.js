@@ -72,18 +72,6 @@ export const christmas = {
           source: 'Markertek',
         },
         {
-          id: '11',
-          name: 'Secretlab MAGNUS Pro XL Standing Desk',
-          spec: 'Black',
-          href: 'https://secretlab.co/products/magnus-pro',
-          source: 'Secretlab',
-          display: '$949',
-          status: 'Listed',
-          tone: 'green',
-          low: 949,
-          high: 949,
-        },
-        {
           id: '04',
           name: 'SteelSeries Arctis Nova Pro Wireless',
           spec: 'Headset · PlayStation / PC',
