@@ -26,6 +26,9 @@ const usd = (n) =>
 /** A range prints as a range; a fixed figure prints once. */
 const money = (low, high) => (low === high ? usd(low) : `${usd(low)} – ${usd(high)}`)
 
+/** A total, or a plain admission that nothing is priced yet — never "$0". */
+const estimate = (t) => (t.priced === 0 ? 'Prices to come' : money(t.low, t.high))
+
 /** Whole days from now until local midnight on the 25th. */
 function daysUntil({ y, m, d }) {
   const now = new Date()
@@ -583,7 +586,7 @@ function useCountdown() {
 const itemsLine = (list) =>
   list.totals.items === 0
     ? 'List on its way'
-    : `${list.totals.items} items · ${money(list.totals.low, list.totals.high)}`
+    : `${list.totals.items} items · ${estimate(list.totals)}`
 
 /**
  * Tabs between the lists. Each is its own page with its own address, so a
@@ -721,7 +724,7 @@ function ChristmasList({ list }) {
   const readouts = [
     { k: 'Manifest', v: `${list.totals.items} items` },
     { k: 'Priced', v: `${list.totals.priced} of ${list.totals.items}` },
-    { k: 'Est. payload', v: money(list.totals.low, list.totals.high) },
+    { k: 'Est. payload', v: estimate(list.totals) },
     { k: 'Delivery', v: countdown },
   ]
 
@@ -758,7 +761,9 @@ function ChristmasList({ list }) {
             <p className="mt-6 max-w-xl text-base leading-relaxed text-dim text-pretty sm:text-lg">
               {empty
                 ? `${list.name}'s list is still being written. Check back soon.`
-                : `${list.totals.items} items across ${list.groups.length} holds, with the prices seen when they were written down. Some are worth waiting for a sale on and a few are still open — the manifest says which is which.`}
+                : list.totals.priced === 0
+                  ? `${list.totals.items} items across ${list.groups.length} holds. Links and prices are still being added.`
+                  : `${list.totals.items} items across ${list.groups.length} holds, with the prices seen when they were written down. Some are worth waiting for a sale on and a few are still open — the manifest says which is which.`}
             </p>
           </div>
 
@@ -824,26 +829,28 @@ function ChristmasList({ list }) {
                   ))}
                 </dl>
 
-                <div className="mt-7">
-                  <Label className="mb-2.5">Payload by hold</Label>
-                  <div className="flex h-2 w-full gap-px overflow-hidden rounded-xs bg-hairline/60">
-                    {list.groups.map((g, i) => (
-                      <div
-                        key={g.id}
-                        title={`${g.title} · ${money(list.groupTotals[g.id].low, list.groupTotals[g.id].high)}`}
-                        style={{
-                          width: `${(list.groupTotals[g.id].mid / barTotal) * 100}%`,
-                          background: accentVar(i % 2 === 0 ? 'red' : 'green'),
-                          opacity: 0.85,
-                        }}
-                      />
-                    ))}
+                {barTotal > 0 ? (
+                  <div className="mt-7">
+                    <Label className="mb-2.5">Payload by hold</Label>
+                    <div className="flex h-2 w-full gap-px overflow-hidden rounded-xs bg-hairline/60">
+                      {list.groups.map((g, i) => (
+                        <div
+                          key={g.id}
+                          title={`${g.title} · ${money(list.groupTotals[g.id].low, list.groupTotals[g.id].high)}`}
+                          style={{
+                            width: `${(list.groupTotals[g.id].mid / barTotal) * 100}%`,
+                            background: accentVar(i % 2 === 0 ? 'red' : 'green'),
+                            opacity: 0.85,
+                          }}
+                        />
+                      ))}
+                    </div>
+                    <p className="readout mt-2.5 text-[11px] tracking-[0.18em] text-mute sm:text-[10px]">
+                      PRICED ITEMS ONLY
+                      {list.totals.open > 0 ? ` · ${list.totals.open} STILL OPEN` : ''}
+                    </p>
                   </div>
-                  <p className="readout mt-2.5 text-[11px] tracking-[0.18em] text-mute sm:text-[10px]">
-                    PRICED ITEMS ONLY
-                    {list.totals.open > 0 ? ` · ${list.totals.open} STILL OPEN` : ''}
-                  </p>
-                </div>
+                ) : null}
               </div>
             </Reveal>
 
@@ -863,8 +870,10 @@ function ChristmasList({ list }) {
                       </h2>
                     </div>
                     <p className="readout text-xs text-dim">
-                      {t.count} items · {t.priced < t.count ? `${t.priced} priced · ` : ''}
-                      {money(t.low, t.high)}
+                      {t.count} items
+                      {t.priced === 0
+                        ? ''
+                        : ` · ${t.priced < t.count ? `${t.priced} priced · ` : ''}${money(t.low, t.high)}`}
                     </p>
                   </header>
 
