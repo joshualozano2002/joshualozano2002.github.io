@@ -459,11 +459,15 @@ function Row({ item, list, lit, tone, shopping, rank }) {
   )
 
   return (
-    <li className={taken ? 'opacity-60 transition-opacity' : undefined}>
+    <li className={taken ? 'relative' : undefined}>
       <div className="flex flex-col gap-4 py-6 sm:flex-row sm:items-start sm:gap-5 sm:py-7">
         <div className="hidden w-16 shrink-0 items-center gap-2 pt-1.5 sm:flex">{idTag}</div>
 
-        <div className="min-w-0 flex-1">
+        {/*
+          Only the description fades once something is claimed. The claim
+          itself stays at full strength, so it is the first thing seen.
+        */}
+        <div className={`min-w-0 flex-1 ${taken ? 'opacity-45 transition-opacity' : ''}`}>
           {/*
             Floated rather than a flex column, so on a phone the title and
             everything under it wrap alongside the picture instead of the
@@ -527,7 +531,7 @@ function Row({ item, list, lit, tone, shopping, rank }) {
           <div className="clear-both" />
         </div>
 
-        <div className="flex shrink-0 items-baseline justify-between gap-4 sm:w-44 sm:flex-col sm:items-end sm:gap-1.5">
+        <div className="flex shrink-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-2 sm:w-44 sm:flex-col sm:flex-nowrap sm:items-end sm:gap-1.5">
           <span className="readout text-base sm:text-lg" style={{ color: accentVar(item.tone) }}>
             {item.display}
           </span>
@@ -539,8 +543,9 @@ function Row({ item, list, lit, tone, shopping, rank }) {
             claim just by prodding at it to see what it did.
           */}
           {shopping.status === 'open' && taken && !mine ? (
-            <span className="readout mt-1 flex min-h-11 w-full items-center justify-center rounded-xs border border-hairline px-3 text-center text-[11px] tracking-[0.18em] text-mute sm:min-h-0 sm:w-auto sm:py-1.5 sm:text-[10px]">
-              TAKEN{claim.name ? ` · ${claim.name.toUpperCase()}` : ''}
+            <span className="readout mt-1 flex min-h-12 w-full items-center justify-center gap-2 rounded-xs bg-beacon px-3 text-center text-sm font-semibold tracking-[0.12em] text-[#1a0806] sm:min-h-0 sm:py-2.5 sm:text-xs">
+              <span aria-hidden="true">✓</span>
+              TAKEN{claim.name ? ` BY ${claim.name.toUpperCase()}` : ''}
             </span>
           ) : null}
 
@@ -548,13 +553,19 @@ function Row({ item, list, lit, tone, shopping, rank }) {
             <button
               type="button"
               onClick={() => shopping.toggle(item.id, !taken)}
-              className={`readout mt-1 min-h-11 w-full rounded-xs border px-3 text-[11px] tracking-[0.18em] transition-colors sm:min-h-0 sm:w-auto sm:py-1.5 sm:text-[10px] ${
+              className={`readout mt-1 flex min-h-12 w-full items-center justify-center gap-2 rounded-xs px-3 text-sm font-semibold tracking-[0.12em] transition-colors sm:min-h-0 sm:py-2.5 sm:text-xs ${
                 mine
-                  ? 'border-annunciator/50 text-annunciator hover:bg-annunciator/10'
-                  : 'border-hairline text-dim hover:border-hairline-hot hover:text-ink'
+                  ? 'border-2 border-annunciator bg-annunciator/15 text-annunciator hover:bg-annunciator/25'
+                  : 'bg-annunciator text-[#04140b] hover:brightness-110'
               }`}
             >
-              {mine ? 'YOURS · UNDO' : 'I AM BUYING THIS'}
+              {mine ? (
+                <>
+                  <span aria-hidden="true">✓</span> YOU&rsquo;RE BUYING THIS · UNDO
+                </>
+              ) : (
+                'I’M BUYING THIS'
+              )}
             </button>
           ) : null}
         </div>
