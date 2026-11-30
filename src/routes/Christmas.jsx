@@ -302,19 +302,26 @@ function ShoppingPanel({ shopping, list }) {
   }
 
   return (
-    <div className="mt-10 border-y border-hairline py-5">
+    // Everyone buying a gift has to come through here, so it is the loudest
+    // thing on the page above the list itself.
+    <div className="mt-10 rounded-xs border-2 border-annunciator bg-annunciator/10 p-5 sm:p-6">
       {!showForm ? (
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <p className="text-sm text-dim">
-            <span className="text-ink">Shopping for {list.name}?</span> Enter {list.name}&rsquo;s
-            family code to see what is already taken.
-          </p>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="font-display text-xl font-semibold text-ink sm:text-2xl">
+              Buying a gift for {list.name}? Start here.
+            </p>
+            <p className="mt-1.5 text-sm leading-relaxed text-dim text-pretty sm:text-base">
+              Enter the family code to see what is already taken and mark what you are getting, so
+              nobody buys the same thing twice.
+            </p>
+          </div>
           <button
             type="button"
             onClick={() => setShowForm(true)}
-            className="readout inline-flex min-h-11 shrink-0 items-center rounded-xs border border-hairline px-4 text-xs tracking-[0.2em] text-dim transition-colors hover:border-hairline-hot hover:text-ink sm:min-h-0 sm:py-2 sm:text-[11px]"
+            className="readout inline-flex min-h-14 shrink-0 items-center justify-center rounded-xs bg-annunciator px-6 text-sm font-bold tracking-[0.16em] text-[#04140b] transition hover:brightness-110 sm:text-base"
           >
-            SHOPPING MODE
+            SHOPPING MODE →
           </button>
         </div>
       ) : (
@@ -356,7 +363,7 @@ function ShoppingPanel({ shopping, list }) {
             <button
               type="submit"
               disabled={status === 'opening'}
-              className="readout min-h-12 shrink-0 rounded-xs border border-amber/60 px-4 text-xs tracking-[0.2em] text-amber transition-colors hover:bg-amber/10 disabled:opacity-50 sm:min-h-0 sm:py-2.5 sm:text-[11px]"
+              className="readout min-h-12 shrink-0 rounded-xs bg-annunciator px-6 text-sm font-bold tracking-[0.16em] text-[#04140b] transition hover:brightness-110 disabled:opacity-50"
             >
               {status === 'opening' ? 'OPENING…' : 'ENTER'}
             </button>
