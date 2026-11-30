@@ -290,9 +290,9 @@ function ShoppingPanel({ shopping, list }) {
           </button>
         </div>
         <p className="mt-3 text-sm leading-relaxed text-dim text-pretty">
-          Tick anything you are buying so nobody doubles up. {list.name} cannot see any of this — it
-          is encrypted with the family code before it leaves your browser. This device remembers
-          your code until you tap LEAVE.
+          Thank you for shopping for {list.name}! Mark what you are getting so nobody doubles up. It
+          stays a secret: {list.name} cannot see any of this. This device remembers your code until
+          you tap LEAVE.
         </p>
         {error ? (
           <p className="readout mt-3 text-[11px] text-beacon">{error.toUpperCase()}</p>
@@ -336,10 +336,9 @@ function ShoppingPanel({ shopping, list }) {
           }}
         >
           <p className="text-sm leading-relaxed text-dim text-pretty">
-            <span className="text-beacon">{list.name} — this one is not for you.</span> Everyone
-            else: the code is whatever was agreed for {list.name}
-            &rsquo;s list. Each list has its own. It both finds the list and decrypts it, so a wrong
-            code simply shows an empty one.
+            <span className="text-beacon">{list.name}, no peeking!</span> Everyone else: use the
+            code your family picked for {list.name}&rsquo;s list. Each list has its own code, and if
+            a code is typed differently the list just shows up empty.
           </p>
           <div className="mt-4 flex flex-col gap-3 sm:flex-row">
             <input
@@ -589,7 +588,7 @@ function MultiPicks({ item, shopping }) {
   return (
     <div className="mt-1 flex w-full flex-col gap-2 sm:items-end">
       <p className="text-xs text-dim sm:text-right">
-        More than one person can get this. Say what you are getting.
+        More than one person can get this! Just add what you are getting.
       </p>
 
       {picks.length ? (
@@ -1061,10 +1060,10 @@ function ChristmasList({ list }) {
 
             <p className="mt-6 max-w-xl text-base leading-relaxed text-dim text-pretty sm:text-lg">
               {empty
-                ? `${list.name}'s list is still being written. Check back soon.`
+                ? `${list.name}'s list is on its way. Check back soon!`
                 : list.totals.priced === 0
-                  ? `${list.totals.items} items across ${list.groups.length} holds. Links and prices are still being added.`
-                  : `${list.totals.items} items across ${list.groups.length} holds, with the prices seen when they were written down. Some are worth waiting for a sale on and a few are still open — the manifest says which is which.`}
+                  ? `${list.totals.items} gift ideas, with links and prices on the way. Thank you for thinking of ${list.name}!`
+                  : `${list.totals.items} gift ideas, with prices as a rough guide. Anything at all means a lot. Thank you for thinking of ${list.name}!`}
             </p>
           </div>
 
@@ -1213,8 +1212,8 @@ function ChristmasList({ list }) {
         <div aria-hidden="true" className="lights-rule mt-16" />
 
         <p className="readout mt-6 text-xs leading-relaxed tracking-wide text-mute sm:text-[11px]">
-          Prices are what the listings said when this was written, not quotes. Promotional and
-          target figures move, and anything marked open has no price yet.
+          Prices are a rough guide from when each item was added, and they change often. Thank you
+          so much for looking!
         </p>
       </Sky>
     </>
