@@ -220,12 +220,15 @@ export const olivia = {
         {
           id: '15',
           name: 'Walking pad',
-          spec: 'Under-desk treadmill · model to come from Olivia',
-          display: 'TBD',
-          status: 'Waiting on her pick',
+          spec: 'Under-desk treadmill · compact · black',
+          note: 'A suggested pick, not one Olivia linked herself: a compact, easy-to-move model. Any small under-desk walking pad should do.',
+          display: 'See link',
+          status: 'Suggested',
           tone: 'mute',
           low: null,
           high: null,
+          href: 'https://a.co/d/0dRPyJVP',
+          source: 'Amazon',
         },
         {
           id: '16',
