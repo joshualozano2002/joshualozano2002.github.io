@@ -17,12 +17,13 @@
  * on both rows. A diskless NAS and surround speakers with no soundbar are
  * the kind of thing someone buys on its own and only then finds out.
  */
-export const christmas = {
-  year: 2026,
-  // Local midnight on the 25th. Held as parts, not a string, so the countdown
-  // lands on Christmas in the reader's timezone rather than UTC.
-  day: { y: 2026, m: 12, d: 25 },
-
+export const joshua = {
+  slug: 'joshua',
+  name: 'Joshua',
+  // Claims for this list were stored before there was more than one list, so
+  // its scope is empty: that keeps every existing claim where it was.
+  scope: '',
+  media: 'media/wishlist',
   groups: [
     {
       id: 'wanted',
@@ -530,36 +531,4 @@ export const christmas = {
       ],
     },
   ],
-}
-
-export const allItems = christmas.groups.flatMap((g) => g.items)
-export const pricedItems = allItems.filter((i) => i.low != null)
-
-const sum = (items, key) => items.reduce((total, i) => total + i[key], 0)
-
-/** Per-group figures, so a hold can print its own subtotal. */
-export const groupTotals = Object.fromEntries(
-  christmas.groups.map((g) => {
-    const priced = g.items.filter((i) => i.low != null)
-    return [
-      g.id,
-      {
-        count: g.items.length,
-        priced: priced.length,
-        low: sum(priced, 'low'),
-        high: sum(priced, 'high'),
-        // The midpoint is what the payload bar is drawn from: a range should
-        // weigh its middle, not whichever end flatters the chart.
-        mid: (sum(priced, 'low') + sum(priced, 'high')) / 2,
-      },
-    ]
-  }),
-)
-
-export const totals = {
-  items: allItems.length,
-  priced: pricedItems.length,
-  open: allItems.length - pricedItems.length,
-  low: sum(pricedItems, 'low'),
-  high: sum(pricedItems, 'high'),
 }

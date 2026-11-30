@@ -21,10 +21,13 @@ const enc = new TextEncoder()
 const dec = new TextDecoder()
 
 // Fixed so every family member derives the same key from the same phrase.
-const SALT = enc.encode('joshua-christmas-list-2026')
+// Joshua's list keeps the salt it has always had, so existing claims still
+// decrypt; any other list gets its own.
+const saltFor = (scope) => enc.encode(`${scope || 'joshua'}-christmas-list-2026`)
 const ITERATIONS = 150_000
 
-export const SESSION_KEY = 'xmas-crew'
+/** Per list, so unlocking one list never quietly unlocks another. */
+export const sessionKey = (scope) => (scope ? `xmas-crew-${scope}` : 'xmas-crew')
 
 const hex = (buf) =>
   [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
@@ -37,17 +40,23 @@ const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
 /** Normalised so "Reindeer", " reindeer " and "REINDEER" are one list. */
 const normalise = (passphrase) => passphrase.trim().replace(/\s+/g, ' ').toLowerCase()
 
-/** Derives the list id and encryption key. Nothing here touches the network. */
-export async function unlock(passphrase) {
+/**
+ * Derives the list id and encryption key. Nothing here touches the network.
+ *
+ * `scope` names the list being unlocked. It is mixed into the id and the
+ * salt, so the same code typed on two different lists opens two separate,
+ * unrelated buckets. Joshua's list predates scopes and keeps an empty one.
+ */
+export async function unlock(passphrase, scope = '') {
   const pass = normalise(passphrase)
   if (!pass) throw new Error('empty passphrase')
 
-  const listId = (await sha256Hex(`list|${pass}`)).slice(0, 16)
+  const listId = (await sha256Hex(scope ? `list|${scope}|${pass}` : `list|${pass}`)).slice(0, 16)
   const base = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, [
     'deriveKey',
   ])
   const key = await crypto.subtle.deriveKey(
-    { name: 'PBKDF2', salt: SALT, iterations: ITERATIONS, hash: 'SHA-256' },
+    { name: 'PBKDF2', salt: saltFor(scope), iterations: ITERATIONS, hash: 'SHA-256' },
     base,
     { name: 'AES-GCM', length: 256 },
     false,

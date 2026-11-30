@@ -8,9 +8,10 @@ import Campaign from './routes/Campaign'
 import Dossier from './routes/Dossier'
 import Contact from './routes/Contact'
 import DraftFight from './routes/DraftFight'
-import Christmas from './routes/Christmas'
+import Christmas, { ChristmasIndex } from './routes/Christmas'
 import NotFound from './routes/NotFound'
 import { missions } from './data/missions'
+import { lists } from './data/lists'
 
 export const routes = [
   {
@@ -31,7 +32,13 @@ export const routes = [
       // Unlisted: reached by invite link, deliberately kept out of the nav.
       { path: 'draft-fight', element: <DraftFight /> },
       // Unlisted and noindex: shared with family, not with recruiters.
-      { path: 'christmas', element: <Christmas /> },
+      // One page per person, plus /christmas to pick between them.
+      { path: 'christmas', element: <ChristmasIndex /> },
+      {
+        path: 'christmas/:person',
+        element: <Christmas />,
+        getStaticPaths: () => lists.map((l) => `/christmas/${l.slug}`),
+      },
       { path: '*', element: <NotFound /> },
     ],
   },

@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
 import Seo from '../components/Seo'
 import { Label, Lamp, Reveal, accentVar } from '../components/ui'
-import { allItems, christmas, groupTotals, totals } from '../data/wishlist'
-import { profile } from '../data/profile'
+import { christmas, listBySlug, lists } from '../data/lists'
 import { withBase } from '../site'
 import SnowGlobe from '../christmas/SnowGlobe'
+import NotFound from './NotFound'
 import {
-  SESSION_KEY,
+  sessionKey,
   clearClaim,
   configured,
   fetchClaims,
@@ -42,16 +43,7 @@ const DESTINATION = { name: 'Oxnard, CA', lat: 34.1975 }
 const DISTANCE_NM = Math.round((90 - DESTINATION.lat) * 60)
 
 /** 34.1975 -> 34°12′N. Derived, so the printed position cannot drift. */
-const dms = (lat) =>
-  `${Math.floor(lat)}°${String(Math.round((lat % 1) * 60)).padStart(2, '0')}′N`
-
-const byId = Object.fromEntries(allItems.map((i) => [i.id, i]))
-
-/** Reverse of `needs`: who is waiting on this item. */
-const neededBy = allItems.reduce((map, item) => {
-  for (const id of item.needs ?? []) (map[id] ??= []).push(item.id)
-  return map
-}, {})
+const dms = (lat) => `${Math.floor(lat)}°${String(Math.round((lat % 1) * 60)).padStart(2, '0')}′N`
 
 /**
  * Both directions of the dependency, as one list of lines.
@@ -60,9 +52,9 @@ const neededBy = allItems.reduce((map, item) => {
  * useless without each other — would otherwise print the same fact twice, so
  * the reverse direction drops anything the item already states itself.
  */
-const dependencies = (item) => [
+const dependencies = (item, list) => [
   ...(item.needs ?? []).map((id) => ({ key: `n${id}`, verb: 'Needs', id })),
-  ...(neededBy[item.id] ?? [])
+  ...(list.neededBy[item.id] ?? [])
     .filter((id) => !(item.needs ?? []).includes(id))
     .map((id) => ({ key: `b${id}`, verb: 'Needed by', id })),
 ]
@@ -78,39 +70,42 @@ const dependencies = (item) => [
  * makes no requests at all, so the person whose list it is sees a wishlist
  * and nothing else.
  */
-function useShopping() {
+function useShopping(scope) {
   const [crew, setCrew] = useState(null) // { listId, key, name }
   const [claims, setClaims] = useState(new Map())
   const [status, setStatus] = useState('locked') // locked | opening | open | error
   const [error, setError] = useState('')
 
-  const open = useCallback(async (passphrase, name, { remember = true } = {}) => {
-    setStatus('opening')
-    setError('')
-    try {
-      const derived = await unlock(passphrase)
-      const found = await fetchClaims(derived)
-      setCrew({ ...derived, name: name.trim() })
-      setClaims(found)
-      setStatus('open')
-      if (remember) {
-        try {
-          sessionStorage.setItem(SESSION_KEY, JSON.stringify({ passphrase, name }))
-        } catch {
-          /* private mode — shopping still works, it just will not persist */
+  const open = useCallback(
+    async (passphrase, name, { remember = true } = {}) => {
+      setStatus('opening')
+      setError('')
+      try {
+        const derived = await unlock(passphrase, scope)
+        const found = await fetchClaims(derived)
+        setCrew({ ...derived, name: name.trim() })
+        setClaims(found)
+        setStatus('open')
+        if (remember) {
+          try {
+            sessionStorage.setItem(sessionKey(scope), JSON.stringify({ passphrase, name }))
+          } catch {
+            /* private mode — shopping still works, it just will not persist */
+          }
         }
+        return true
+      } catch (e) {
+        setStatus('error')
+        setError(e.message || 'could not open shopping mode')
+        return false
       }
-      return true
-    } catch (e) {
-      setStatus('error')
-      setError(e.message || 'could not open shopping mode')
-      return false
-    }
-  }, [])
+    },
+    [scope],
+  )
 
   const close = useCallback(() => {
     try {
-      sessionStorage.removeItem(SESSION_KEY)
+      sessionStorage.removeItem(sessionKey(scope))
     } catch {
       /* nothing to clear */
     }
@@ -118,18 +113,18 @@ function useShopping() {
     setClaims(new Map())
     setStatus('locked')
     setError('')
-  }, [])
+  }, [scope])
 
   // Restore within the tab, so moving around does not mean re-entering the code.
   useEffect(() => {
     let saved
     try {
-      saved = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null')
+      saved = JSON.parse(sessionStorage.getItem(sessionKey(scope)) || 'null')
     } catch {
       saved = null
     }
     if (saved?.passphrase) open(saved.passphrase, saved.name ?? '', { remember: false })
-  }, [open])
+  }, [open, scope])
 
   const toggle = useCallback(
     async (item, taken) => {
@@ -155,7 +150,7 @@ function useShopping() {
   return { crew, claims, status, error, open, close, toggle }
 }
 
-function ShoppingPanel({ shopping }) {
+function ShoppingPanel({ shopping, list }) {
   const [showForm, setShowForm] = useState(false)
   const [code, setCode] = useState('')
   const [name, setName] = useState('')
@@ -170,7 +165,7 @@ function ShoppingPanel({ shopping }) {
           <div className="flex items-center gap-2.5">
             <Lamp color="green" />
             <Label className="text-annunciator">
-              Shopping mode · {claims.size} of {totals.items} claimed
+              Shopping mode · {claims.size} of {list.totals.items} claimed
               {crew.name ? ` · you are ${crew.name}` : ''}
             </Label>
           </div>
@@ -183,10 +178,12 @@ function ShoppingPanel({ shopping }) {
           </button>
         </div>
         <p className="mt-3 text-sm leading-relaxed text-dim text-pretty">
-          Tick anything you are buying so nobody doubles up. Joshua cannot see any of this —
-          it is encrypted with the family code before it leaves your browser.
+          Tick anything you are buying so nobody doubles up. {list.name} cannot see any of this — it
+          is encrypted with the family code before it leaves your browser.
         </p>
-        {error ? <p className="readout mt-3 text-[11px] text-beacon">{error.toUpperCase()}</p> : null}
+        {error ? (
+          <p className="readout mt-3 text-[11px] text-beacon">{error.toUpperCase()}</p>
+        ) : null}
       </div>
     )
   }
@@ -196,8 +193,8 @@ function ShoppingPanel({ shopping }) {
       {!showForm ? (
         <div className="flex flex-wrap items-center justify-between gap-4">
           <p className="text-sm text-dim">
-            <span className="text-ink">Shopping for Joshua?</span> Enter the family code to see
-            what is already taken.
+            <span className="text-ink">Shopping for {list.name}?</span> Enter {list.name}&rsquo;s
+            family code to see what is already taken.
           </p>
           <button
             type="button"
@@ -219,9 +216,10 @@ function ShoppingPanel({ shopping }) {
           }}
         >
           <p className="text-sm leading-relaxed text-dim text-pretty">
-            <span className="text-beacon">Joshua — this one is not for you.</span> Everyone else:
-            the code is whatever the family agreed on. It both finds the list and decrypts it, so
-            a wrong code simply shows an empty one.
+            <span className="text-beacon">{list.name} — this one is not for you.</span> Everyone
+            else: the code is whatever was agreed for {list.name}
+            &rsquo;s list. Each list has its own. It both finds the list and decrypts it, so a wrong
+            code simply shows an empty one.
           </p>
           <div className="mt-4 flex flex-col gap-3 sm:flex-row">
             <input
@@ -330,7 +328,12 @@ const Sleigh = () => (
 
     {/* sack of presents, riding behind him */}
     <path d="M4 19C3 11 6.5 6.5 11 6.5S19 11 17 19Z" fill="currentColor" opacity="0.7" />
-    <path d="M8 7.2c1.6-1.5 3.6-1.5 5.2 0" stroke="var(--color-amber)" strokeWidth="1.2" fill="none" />
+    <path
+      d="M8 7.2c1.6-1.5 3.6-1.5 5.2 0"
+      stroke="var(--color-amber)"
+      strokeWidth="1.2"
+      fill="none"
+    />
 
     {/* coat, belt, buckle */}
     <path d="M21.4 23C20.8 17 23 13.6 27.2 13.6S33.6 17 33 23Z" fill="var(--color-beacon)" />
@@ -354,7 +357,10 @@ const Sleigh = () => (
       d="M23.6 8.2C22.8 14.4 25.4 17.4 28.2 16.8C31.2 16.2 32 11.6 31 8C29 10.6 25.6 10.6 23.6 8.2Z"
       fill="var(--color-ink)"
     />
-    <path d="M31.4 6.4C30.8 2.2 27.2 0.2 23.6 1.4C21.4 2.2 20 3.4 19.2 4.6L22.6 6.2Z" fill="var(--color-beacon)" />
+    <path
+      d="M31.4 6.4C30.8 2.2 27.2 0.2 23.6 1.4C21.4 2.2 20 3.4 19.2 4.6L22.6 6.2Z"
+      fill="var(--color-beacon)"
+    />
     <rect x="22.4" y="4.6" width="9.4" height="2.3" rx="1.15" fill="var(--color-ink)" />
     <circle cx="18.8" cy="4.6" r="1.7" fill="var(--color-ink)" />
   </g>
@@ -401,13 +407,13 @@ function SleighSky() {
  * so dropping `28.webp` into public/media/wishlist is the whole job. A photo
  * that is missing falls back instead of leaving a broken image.
  */
-function Thumb({ item, className = '' }) {
+function Thumb({ item, media, className = '' }) {
   const [failed, setFailed] = useState(false)
 
   if (!failed) {
     return (
       <img
-        src={withBase(`media/wishlist/${item.id}.webp`)}
+        src={withBase(`${media}/${item.id}.webp`)}
         alt=""
         loading="lazy"
         decoding="async"
@@ -426,8 +432,8 @@ function Thumb({ item, className = '' }) {
   )
 }
 
-function Row({ item, lit, tone, shopping, rank }) {
-  const deps = dependencies(item)
+function Row({ item, list, lit, tone, shopping, rank }) {
+  const deps = dependencies(item, list)
   const claim = shopping.status === 'open' ? shopping.claims.get(item.id) : null
   const taken = Boolean(claim)
   const mine = taken && claim.name === shopping.crew?.name
@@ -456,7 +462,7 @@ function Row({ item, lit, tone, shopping, rank }) {
             everything under it wrap alongside the picture instead of the
             picture claiming a whole row to itself.
           */}
-          <Thumb item={item} className="float-left mr-4 mb-2" />
+          <Thumb item={item} media={list.media} className="float-left mr-4 mb-2" />
           <div className="mb-1 flex items-center gap-2 sm:hidden">{idTag}</div>
           <h3
             className={`font-display text-base font-medium sm:text-lg ${
@@ -465,14 +471,19 @@ function Row({ item, lit, tone, shopping, rank }) {
           >
             {item.name}
           </h3>
-          <p className="readout mt-1.5 text-xs tracking-wide text-mute sm:text-[11px]">{item.spec}</p>
+          <p className="readout mt-1.5 text-xs tracking-wide text-mute sm:text-[11px]">
+            {item.spec}
+          </p>
 
           {deps.length ? (
             <ul className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1">
               {deps.map((d) => (
-                <li key={d.key} className="label flex items-center gap-1.5 text-[11px] text-amber sm:text-[10px]">
+                <li
+                  key={d.key}
+                  className="label flex items-center gap-1.5 text-[11px] text-amber sm:text-[10px]"
+                >
                   <Lamp color="amber" />
-                  {d.verb} {d.id} · {byId[d.id].name}
+                  {d.verb} {d.id} · {list.byId[d.id].name}
                 </li>
               ))}
             </ul>
@@ -510,10 +521,7 @@ function Row({ item, lit, tone, shopping, rank }) {
         </div>
 
         <div className="flex shrink-0 items-baseline justify-between gap-4 sm:w-44 sm:flex-col sm:items-end sm:gap-1.5">
-          <span
-            className="readout text-base sm:text-lg"
-            style={{ color: accentVar(item.tone) }}
-          >
+          <span className="readout text-base sm:text-lg" style={{ color: accentVar(item.tone) }}>
             {item.display}
           </span>
           <Label className="text-[11px] sm:text-[10px]">{item.status}</Label>
@@ -552,33 +560,172 @@ function Row({ item, lit, tone, shopping, rank }) {
  * Page
  * ------------------------------------------------------------------ */
 
-export default function Christmas() {
-  // Rendered as the plain date at prerender time and replaced on mount:
-  // a countdown baked into static HTML is wrong the moment it is served.
+/**
+ * Days to go, as the instruments print it. Rendered as the plain date at
+ * prerender time and replaced on mount: a countdown baked into static HTML
+ * is wrong the moment it is served.
+ */
+function useCountdown() {
   const [days, setDays] = useState(null)
   useEffect(() => setDays(daysUntil(christmas.day)), [])
+  return days == null
+    ? 'Dec 25'
+    : days > 1
+      ? `T−${days} DAYS`
+      : days === 1
+        ? 'T−1 DAY'
+        : days === 0
+          ? 'TODAY'
+          : 'DELIVERED'
+}
 
-  const shopping = useShopping()
+/** One line per list, so it is always clear whose list this is. */
+const itemsLine = (list) =>
+  list.totals.items === 0
+    ? 'List on its way'
+    : `${list.totals.items} items · ${money(list.totals.low, list.totals.high)}`
 
-  const countdown =
-    days == null
-      ? 'Dec 25'
-      : days > 1
-        ? `T−${days} DAYS`
-        : days === 1
-          ? 'T−1 DAY'
-          : days === 0
-            ? 'TODAY'
-            : 'DELIVERED'
+/**
+ * Tabs between the lists. Each is its own page with its own address, so a
+ * link sent to one person's family never lands on the other list.
+ */
+function ListSwitch({ current }) {
+  return (
+    <nav aria-label="Christmas lists" className="mb-8 flex flex-wrap items-center gap-2">
+      <Link
+        to="/christmas"
+        className="readout inline-flex min-h-11 items-center px-1 text-xs tracking-[0.2em] text-mute hover:text-ink sm:min-h-0 sm:text-[11px]"
+      >
+        ALL LISTS
+      </Link>
+      <span aria-hidden="true" className="text-mute">
+        /
+      </span>
+      {lists.map((l) => {
+        const active = l.slug === current
+        return (
+          <Link
+            key={l.slug}
+            to={`/christmas/${l.slug}`}
+            aria-current={active ? 'page' : undefined}
+            className={`readout inline-flex min-h-11 items-center rounded-xs border px-4 text-xs tracking-[0.2em] transition-colors sm:min-h-0 sm:py-2 sm:text-[11px] ${
+              active
+                ? 'border-amber/60 text-amber'
+                : 'border-hairline text-dim hover:border-hairline-hot hover:text-ink'
+            }`}
+          >
+            {l.name.toUpperCase()}
+          </Link>
+        )
+      })}
+    </nav>
+  )
+}
+
+/** Shared backdrop: snow, the grid and the sleigh. */
+function Sky({ children }) {
+  return (
+    <>
+      <div aria-hidden="true" className="snowfall" />
+      <div aria-hidden="true" className="snowfall-deep" />
+      <section className="relative min-h-dvh pt-14">
+        <div aria-hidden="true" className="absolute inset-0 grid-bg mask-fade opacity-40" />
+        <SleighSky />
+        <div className="relative z-10 mx-auto w-full max-w-4xl px-5 py-20 lg:px-8">{children}</div>
+      </section>
+    </>
+  )
+}
+
+/** /christmas — pick whose list to open. */
+export function ChristmasIndex() {
+  const countdown = useCountdown()
+
+  return (
+    <>
+      <Seo
+        title={`Christmas ${christmas.year}`}
+        description={`Christmas lists for ${christmas.year}: ${lists.map((l) => l.name).join(' and ')}.`}
+        path="/christmas"
+        robots="noindex, nofollow"
+      />
+      <Sky>
+        <div className="flex flex-col gap-12 lg:flex-row lg:items-start lg:justify-between lg:gap-10">
+          <div className="min-w-0 flex-1">
+            <div className="mb-5 flex items-center gap-2.5">
+              <Lamp color="beacon" />
+              <Label className="text-beacon">Resupply · Christmas {christmas.year}</Label>
+            </div>
+            <h1 className="font-display text-4xl font-bold tracking-tight text-balance sm:text-5xl">
+              Christmas lists
+            </h1>
+            <div aria-hidden="true" className="lights-rule mt-6 max-w-sm" />
+            <p className="mt-6 max-w-xl text-base leading-relaxed text-dim text-pretty sm:text-lg">
+              One list each, kept apart so nothing gets mixed up. Pick whose list you are shopping
+              for.
+            </p>
+          </div>
+          <SnowGlobe className="mx-auto lg:mx-0" />
+        </div>
+
+        <ul className="mt-12 grid gap-5 sm:grid-cols-2">
+          {lists.map((l, i) => {
+            const top = l.groups.find((g) => g.ranked)?.items.slice(0, 3) ?? []
+            return (
+              <li key={l.slug}>
+                <Link
+                  to={`/christmas/${l.slug}`}
+                  className="panel panel-lights snow-cap group flex h-full flex-col p-5 transition-colors hover:border-hairline-hot sm:p-7"
+                >
+                  <div className="mb-3 flex items-center gap-2.5">
+                    <Lamp color={i % 2 === 0 ? 'red' : 'green'} on={l.totals.items > 0} />
+                    <Label className="text-amber">Manifest {String(i + 1).padStart(2, '0')}</Label>
+                  </div>
+                  <h2 className="font-display text-2xl font-semibold tracking-tight text-ink">
+                    {l.name}&rsquo;s list
+                  </h2>
+                  <p className="readout mt-2 text-xs text-dim">{itemsLine(l)}</p>
+                  {top.length ? (
+                    <ol className="mt-4 space-y-1.5">
+                      {top.map((item, n) => (
+                        <li key={item.id} className="flex gap-2 text-sm text-dim">
+                          <span className="readout text-mute">#{n + 1}</span>
+                          <span className="min-w-0">{item.name}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  ) : null}
+                  <span className="readout mt-auto pt-5 text-xs tracking-[0.2em] text-amber group-hover:underline sm:text-[11px]">
+                    OPEN {l.name.toUpperCase()}&rsquo;S LIST →
+                  </span>
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
+
+        <p className="readout mt-10 text-xs tracking-[0.2em] text-mute sm:text-[11px]">
+          TOUCHDOWN · <span className="text-beacon">{countdown}</span> · 25 DEC {christmas.year}
+        </p>
+      </Sky>
+    </>
+  )
+}
+
+/** /christmas/:person — one person's list. */
+function ChristmasList({ list }) {
+  const countdown = useCountdown()
+  const shopping = useShopping(list.scope)
+  const empty = list.totals.items === 0
 
   const readouts = [
-    { k: 'Manifest', v: `${totals.items} items` },
-    { k: 'Priced', v: `${totals.priced} of ${totals.items}` },
-    { k: 'Est. payload', v: money(totals.low, totals.high) },
+    { k: 'Manifest', v: `${list.totals.items} items` },
+    { k: 'Priced', v: `${list.totals.priced} of ${list.totals.items}` },
+    { k: 'Est. payload', v: money(list.totals.low, list.totals.high) },
     { k: 'Delivery', v: countdown },
   ]
 
-  const barTotal = christmas.groups.reduce((t, g) => t + groupTotals[g.id].mid, 0)
+  const barTotal = list.groups.reduce((t, g) => t + list.groupTotals[g.id].mid, 0)
 
   // The lamps run down the manifest like a string of lights: alternating red
   // and green, unlit where there is no price yet.
@@ -587,181 +734,190 @@ export default function Christmas() {
   return (
     <>
       <Seo
-        title={`Christmas ${christmas.year}`}
-        description={`${profile.name}'s Christmas list for ${christmas.year}, written up as a cargo manifest.`}
-        path="/christmas"
+        title={`${list.name}'s Christmas list`}
+        description={`${list.name}'s Christmas list for ${christmas.year}, written up as a cargo manifest.`}
+        path={`/christmas/${list.slug}`}
         robots="noindex, nofollow"
       />
+      <Sky>
+        <ListSwitch current={list.slug} />
 
-      <div aria-hidden="true" className="snowfall" />
-      <div aria-hidden="true" className="snowfall-deep" />
-
-      <section className="relative min-h-dvh pt-14">
-        <div aria-hidden="true" className="absolute inset-0 grid-bg mask-fade opacity-40" />
-        <SleighSky />
-
-        <div className="relative z-10 mx-auto w-full max-w-4xl px-5 py-20 lg:px-8">
-          <div className="flex flex-col gap-12 lg:flex-row lg:items-start lg:justify-between lg:gap-10">
-            <div className="min-w-0 flex-1">
-              <div className="mb-5 flex items-center gap-2.5">
-                <Lamp color="beacon" />
-                <Label className="text-beacon">Resupply · Christmas {christmas.year}</Label>
-              </div>
-
-              <h1 className="font-display text-4xl font-bold tracking-tight text-balance sm:text-5xl">
-                Christmas list
-              </h1>
-
-              <div aria-hidden="true" className="lights-rule mt-6 max-w-sm" />
-
-              <p className="mt-6 max-w-xl text-base leading-relaxed text-dim text-pretty sm:text-lg">
-                {totals.items} items across five holds, with the prices I saw when I wrote them
-                down. Some are worth waiting for a sale on and a few are still open — the
-                manifest says which is which.
-              </p>
+        <div className="flex flex-col gap-12 lg:flex-row lg:items-start lg:justify-between lg:gap-10">
+          <div className="min-w-0 flex-1">
+            <div className="mb-5 flex items-center gap-2.5">
+              <Lamp color="beacon" />
+              <Label className="text-beacon">Resupply · Christmas {christmas.year}</Label>
             </div>
 
-            <SnowGlobe className="mx-auto lg:mx-0" />
+            <h1 className="font-display text-4xl font-bold tracking-tight text-balance sm:text-5xl">
+              {list.name}&rsquo;s Christmas list
+            </h1>
+
+            <div aria-hidden="true" className="lights-rule mt-6 max-w-sm" />
+
+            <p className="mt-6 max-w-xl text-base leading-relaxed text-dim text-pretty sm:text-lg">
+              {empty
+                ? `${list.name}'s list is still being written. Check back soon.`
+                : `${list.totals.items} items across ${list.groups.length} holds, with the prices seen when they were written down. Some are worth waiting for a sale on and a few are still open — the manifest says which is which.`}
+            </p>
           </div>
 
-          <ShoppingPanel shopping={shopping} />
+          <SnowGlobe className="mx-auto lg:mx-0" />
+        </div>
 
-          {/* Sleigh flight plan: the countdown, as an instrument would give it. */}
-          <Reveal>
-            <div className="panel panel-lights snow-cap mt-10">
-              <div className="flex flex-col gap-6 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-7">
-                <div className="min-w-0">
-                  <div className="mb-3 flex items-center gap-2">
-                    <svg
-                      aria-hidden="true"
-                      viewBox="0 0 24 24"
-                      className="star-pulse size-3.5 text-amber"
-                      fill="currentColor"
-                    >
-                      <path d="M12 0l2.6 8.2L23 10.8l-7 5 2.6 8.2-6.6-5.1L5.4 24 8 15.8l-7-5 8.4-2.6z" />
-                    </svg>
-                    <Label className="text-amber">Sleigh flight plan</Label>
-                  </div>
-                  <dl className="space-y-2">
-                    {[
-                      ['Origin', "North Pole · 90°00′N"],
-                      ['Destination', `${DESTINATION.name} · ${dms(DESTINATION.lat)}`],
-                      ['Great circle', `${DISTANCE_NM.toLocaleString('en-US')} NM`],
-                    ].map(([k, v]) => (
-                      <div key={k} className="flex flex-wrap items-baseline gap-x-3">
-                        <dt className="label w-24 shrink-0">{k}</dt>
-                        <dd className="readout text-xs text-dim">{v}</dd>
-                      </div>
-                    ))}
-                  </dl>
+        {empty ? null : <ShoppingPanel shopping={shopping} list={list} />}
+
+        {/* Sleigh flight plan: the countdown, as an instrument would give it. */}
+        <Reveal>
+          <div className="panel panel-lights snow-cap mt-10">
+            <div className="flex flex-col gap-6 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-7">
+              <div className="min-w-0">
+                <div className="mb-3 flex items-center gap-2">
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    className="star-pulse size-3.5 text-amber"
+                    fill="currentColor"
+                  >
+                    <path d="M12 0l2.6 8.2L23 10.8l-7 5 2.6 8.2-6.6-5.1L5.4 24 8 15.8l-7-5 8.4-2.6z" />
+                  </svg>
+                  <Label className="text-amber">Sleigh flight plan</Label>
                 </div>
-
-                <div className="shrink-0 border-t border-hairline pt-5 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-7">
-                  <Label className="mb-1.5">Touchdown</Label>
-                  <div className="readout text-3xl leading-none font-medium text-beacon sm:text-4xl">
-                    {countdown}
-                  </div>
-                  <div className="readout mt-2 text-[11px] tracking-[0.2em] text-mute sm:text-[10px]">
-                    25 DEC {christmas.year} · 00:00 LOCAL
-                  </div>
-                </div>
-              </div>
-            </div>
-          </Reveal>
-
-          {/* Manifest summary. */}
-          <Reveal>
-            <div className="panel panel-lights snow-cap mt-10 p-5 sm:p-7">
-              <dl className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
-                {readouts.map((r) => (
-                  <div key={r.k} className="flex flex-col gap-1 border-l border-hairline pl-3">
-                    <dt className="label">{r.k}</dt>
-                    <dd className="readout text-sm text-ink">{r.v}</dd>
-                  </div>
-                ))}
-              </dl>
-
-              <div className="mt-7">
-                <Label className="mb-2.5">Payload by hold</Label>
-                <div className="flex h-2 w-full gap-px overflow-hidden rounded-xs bg-hairline/60">
-                  {christmas.groups.map((g, i) => (
-                    <div
-                      key={g.id}
-                      title={`${g.title} · ${money(groupTotals[g.id].low, groupTotals[g.id].high)}`}
-                      style={{
-                        width: `${(groupTotals[g.id].mid / barTotal) * 100}%`,
-                        background: accentVar(i % 2 === 0 ? 'red' : 'green'),
-                        opacity: 0.85,
-                      }}
-                    />
+                <dl className="space-y-2">
+                  {[
+                    ['Origin', 'North Pole · 90°00′N'],
+                    ['Destination', `${DESTINATION.name} · ${dms(DESTINATION.lat)}`],
+                    ['Great circle', `${DISTANCE_NM.toLocaleString('en-US')} NM`],
+                  ].map(([k, v]) => (
+                    <div key={k} className="flex flex-wrap items-baseline gap-x-3">
+                      <dt className="label w-24 shrink-0">{k}</dt>
+                      <dd className="readout text-xs text-dim">{v}</dd>
+                    </div>
                   ))}
+                </dl>
+              </div>
+
+              <div className="shrink-0 border-t border-hairline pt-5 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-7">
+                <Label className="mb-1.5">Touchdown</Label>
+                <div className="readout text-3xl leading-none font-medium text-beacon sm:text-4xl">
+                  {countdown}
                 </div>
-                <p className="readout mt-2.5 text-[11px] tracking-[0.18em] text-mute sm:text-[10px]">
-                  PRICED ITEMS ONLY
-                  {totals.open > 0 ? ` · ${totals.open} STILL OPEN` : ''}
-                </p>
+                <div className="readout mt-2 text-[11px] tracking-[0.2em] text-mute sm:text-[10px]">
+                  25 DEC {christmas.year} · 00:00 LOCAL
+                </div>
               </div>
             </div>
-          </Reveal>
+          </div>
+        </Reveal>
 
-          {/* The holds. */}
-          {christmas.groups.map((group, gi) => {
-            const t = groupTotals[group.id]
-            return (
-              <section key={group.id} className="mt-16" aria-labelledby={`hold-${group.id}`}>
-                <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-                  <div className="min-w-0">
-                    <Label className="mb-2 text-amber">{group.hold}</Label>
-                    <h2
-                      id={`hold-${group.id}`}
-                      className="font-display text-2xl font-semibold tracking-tight text-ink"
-                    >
-                      {group.title}
-                    </h2>
-                  </div>
-                  <p className="readout text-xs text-dim">
-                    {t.count} items · {t.priced < t.count ? `${t.priced} priced · ` : ''}
-                    {money(t.low, t.high)}
-                  </p>
-                </header>
+        {empty ? null : (
+          <>
+            {/* Manifest summary. */}
+            <Reveal>
+              <div className="panel panel-lights snow-cap mt-10 p-5 sm:p-7">
+                <dl className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
+                  {readouts.map((r) => (
+                    <div key={r.k} className="flex flex-col gap-1 border-l border-hairline pl-3">
+                      <dt className="label">{r.k}</dt>
+                      <dd className="readout text-sm text-ink">{r.v}</dd>
+                    </div>
+                  ))}
+                </dl>
 
-                <div
-                  aria-hidden="true"
-                  className={`lights-rule mt-4 ${gi % 2 ? 'lights-rule-alt' : ''}`}
-                />
-
-                {group.note ? (
-                  <p className="mt-4 max-w-prose text-sm leading-relaxed text-dim text-pretty">
-                    {group.note}
-                  </p>
-                ) : null}
-
-                <Reveal>
-                  <ul className="mt-4 divide-y divide-hairline">
-                    {group.items.map((item, ii) => (
-                      <Row
-                        key={item.id}
-                        rank={group.ranked ? ii + 1 : null}
-                        item={item}
-                        lit={item.low != null}
-                        tone={toneAt(allItems.indexOf(item))}
-                        shopping={shopping}
+                <div className="mt-7">
+                  <Label className="mb-2.5">Payload by hold</Label>
+                  <div className="flex h-2 w-full gap-px overflow-hidden rounded-xs bg-hairline/60">
+                    {list.groups.map((g, i) => (
+                      <div
+                        key={g.id}
+                        title={`${g.title} · ${money(list.groupTotals[g.id].low, list.groupTotals[g.id].high)}`}
+                        style={{
+                          width: `${(list.groupTotals[g.id].mid / barTotal) * 100}%`,
+                          background: accentVar(i % 2 === 0 ? 'red' : 'green'),
+                          opacity: 0.85,
+                        }}
                       />
                     ))}
-                  </ul>
-                </Reveal>
-              </section>
-            )
-          })}
+                  </div>
+                  <p className="readout mt-2.5 text-[11px] tracking-[0.18em] text-mute sm:text-[10px]">
+                    PRICED ITEMS ONLY
+                    {list.totals.open > 0 ? ` · ${list.totals.open} STILL OPEN` : ''}
+                  </p>
+                </div>
+              </div>
+            </Reveal>
 
-          <div aria-hidden="true" className="lights-rule mt-16" />
+            {/* The holds. */}
+            {list.groups.map((group, gi) => {
+              const t = list.groupTotals[group.id]
+              return (
+                <section key={group.id} className="mt-16" aria-labelledby={`hold-${group.id}`}>
+                  <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+                    <div className="min-w-0">
+                      <Label className="mb-2 text-amber">{group.hold}</Label>
+                      <h2
+                        id={`hold-${group.id}`}
+                        className="font-display text-2xl font-semibold tracking-tight text-ink"
+                      >
+                        {group.title}
+                      </h2>
+                    </div>
+                    <p className="readout text-xs text-dim">
+                      {t.count} items · {t.priced < t.count ? `${t.priced} priced · ` : ''}
+                      {money(t.low, t.high)}
+                    </p>
+                  </header>
 
-          <p className="readout mt-6 text-xs leading-relaxed tracking-wide text-mute sm:text-[11px]">
-            Prices are what the listings said when this was written, not quotes. Promotional and
-            target figures move, and anything marked open has no price yet.
-          </p>
-        </div>
-      </section>
+                  <div
+                    aria-hidden="true"
+                    className={`lights-rule mt-4 ${gi % 2 ? 'lights-rule-alt' : ''}`}
+                  />
+
+                  {group.note ? (
+                    <p className="mt-4 max-w-prose text-sm leading-relaxed text-dim text-pretty">
+                      {group.note}
+                    </p>
+                  ) : null}
+
+                  <Reveal>
+                    <ul className="mt-4 divide-y divide-hairline">
+                      {group.items.map((item, ii) => (
+                        <Row
+                          key={item.id}
+                          rank={group.ranked ? ii + 1 : null}
+                          item={item}
+                          list={list}
+                          lit={item.low != null}
+                          tone={toneAt(list.allItems.indexOf(item))}
+                          shopping={shopping}
+                        />
+                      ))}
+                    </ul>
+                  </Reveal>
+                </section>
+              )
+            })}
+          </>
+        )}
+
+        <div aria-hidden="true" className="lights-rule mt-16" />
+
+        <p className="readout mt-6 text-xs leading-relaxed tracking-wide text-mute sm:text-[11px]">
+          Prices are what the listings said when this was written, not quotes. Promotional and
+          target figures move, and anything marked open has no price yet.
+        </p>
+      </Sky>
     </>
   )
+}
+
+/**
+ * Keyed by person, so moving between lists starts shopping mode fresh
+ * instead of carrying one list's unlocked code over to the other.
+ */
+export default function Christmas() {
+  const { person } = useParams()
+  const list = listBySlug[person]
+  if (!list) return <NotFound />
+  return <ChristmasList key={list.slug} list={list} />
 }
