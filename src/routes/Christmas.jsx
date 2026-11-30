@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import Seo from '../components/Seo'
 import { Label, Lamp, Reveal, accentVar } from '../components/ui'
@@ -75,11 +75,29 @@ const dependencies = (item, list) => [
  * makes no requests at all, so the person whose list it is sees a wishlist
  * and nothing else.
  */
+/** How often an open shopping list checks for other people's purchases. */
+const LIVE_MS = 4000
+
 function useShopping(scope) {
   const [crew, setCrew] = useState(null) // { listId, key, name }
   const [claims, setClaims] = useState(new Map())
   const [status, setStatus] = useState('locked') // locked | opening | open | error
   const [error, setError] = useState('')
+
+  // Writes in flight, and a counter bumped by every write. A background
+  // refresh that started before a write finished would otherwise briefly
+  // undo the tick someone just made.
+  const writes = useRef(0)
+  const generation = useRef(0)
+  const guarded = useCallback(async (fn) => {
+    writes.current += 1
+    generation.current += 1
+    try {
+      return await fn()
+    } finally {
+      writes.current -= 1
+    }
+  }, [])
 
   const open = useCallback(
     async (passphrase, name, { remember = true } = {}) => {
@@ -139,14 +157,14 @@ function useShopping(scope) {
       else next.delete(item)
       setClaims(next)
       try {
-        if (taken) await setClaim(crew, item, { item, name: crew.name })
-        else await clearClaim(crew, item)
+        if (taken) await guarded(() => setClaim(crew, item, { item, name: crew.name }))
+        else await guarded(() => clearClaim(crew, item))
       } catch (e) {
         setClaims(previous)
         setError(e.message || 'that did not save')
       }
     },
-    [claims, crew],
+    [claims, crew, guarded],
   )
 
   /**
@@ -160,13 +178,13 @@ function useShopping(scope) {
       const previous = new Map(claims)
       setClaims(new Map(claims).set(slot, { item, name: crew.name, choice, at: Date.now() }))
       try {
-        await setClaim(crew, slot, { item, name: crew.name, choice })
+        await guarded(() => setClaim(crew, slot, { item, name: crew.name, choice }))
       } catch (e) {
         setClaims(previous)
         setError(e.message || 'that did not save')
       }
     },
-    [claims, crew],
+    [claims, crew, guarded],
   )
 
   const removePick = useCallback(
@@ -177,14 +195,52 @@ function useShopping(scope) {
       next.delete(slot)
       setClaims(next)
       try {
-        await clearClaim(crew, slot)
+        await guarded(() => clearClaim(crew, slot))
       } catch (e) {
         setClaims(previous)
         setError(e.message || 'that did not save')
       }
     },
-    [claims, crew],
+    [claims, crew, guarded],
   )
+
+  /**
+   * Live updates: while shopping mode is open and the page is on screen,
+   * re-read the claims every few seconds, and straight away when someone
+   * comes back to the tab. A purchase made on one phone shows on everyone
+   * else's without them reloading. The worker answers a read from memory,
+   * so this costs next to nothing.
+   */
+  useEffect(() => {
+    if (status !== 'open' || !crew) return undefined
+    let stopped = false
+    let busy = false
+
+    const refresh = async () => {
+      if (busy || stopped || document.visibilityState !== 'visible' || writes.current) return
+      busy = true
+      const started = generation.current
+      try {
+        const found = await fetchClaims(crew)
+        if (!stopped && !writes.current && generation.current === started) setClaims(found)
+      } catch {
+        /* offline for a moment: keep what is on screen and try again */
+      } finally {
+        busy = false
+      }
+    }
+
+    const timer = setInterval(refresh, LIVE_MS)
+    const onVisible = () => document.visibilityState === 'visible' && refresh()
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onVisible)
+    return () => {
+      stopped = true
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onVisible)
+    }
+  }, [status, crew])
 
   return { crew, claims, status, error, open, close, toggle, addPick, removePick }
 }
