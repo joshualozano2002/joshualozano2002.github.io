@@ -11,6 +11,7 @@ import {
   sessionKey,
   store,
   clearClaim,
+  codeMatches,
   configured,
   fetchClaims,
   setClaim,
@@ -78,7 +79,7 @@ const dependencies = (item, list) => [
 /** How often an open shopping list checks for other people's purchases. */
 const LIVE_MS = 4000
 
-function useShopping(scope) {
+function useShopping({ scope, check, name: owner }) {
   const [crew, setCrew] = useState(null) // { listId, key, name }
   const [claims, setClaims] = useState(new Map())
   const [status, setStatus] = useState('locked') // locked | opening | open | error
@@ -106,6 +107,14 @@ function useShopping(scope) {
       if (name.trim()) store.set(NAME_KEY, name.trim())
       try {
         const derived = await unlock(passphrase, scope)
+        // A list with a check value only opens for its real code. Anything
+        // else is refused here, before it can open an empty list of its own.
+        if (check && !(await codeMatches(derived.key, check))) {
+          if (!remember) store.remove(sessionKey(scope))
+          throw new Error(
+            `That code isn't right for ${owner}'s list. Check the spelling with your family and try again.`,
+          )
+        }
         const found = await fetchClaims(derived)
         setCrew({ ...derived, name: name.trim() })
         setClaims(found)
@@ -120,7 +129,7 @@ function useShopping(scope) {
         return false
       }
     },
-    [scope],
+    [scope, check, owner],
   )
 
   const close = useCallback(() => {
@@ -257,6 +266,16 @@ const picksFor = (claims, itemId) =>
     .map(([slot, c]) => ({ slot, ...c }))
     .sort((a, b) => a.at - b.at)
 
+/** A refused code, said plainly enough that nobody misses it. */
+const CodeError = ({ children }) => (
+  <p
+    role="alert"
+    className="mt-3 rounded-xs border-2 border-beacon bg-beacon/10 px-3 py-2.5 text-sm font-semibold text-beacon"
+  >
+    {children}
+  </p>
+)
+
 function ShoppingPanel({ shopping, list }) {
   const [showForm, setShowForm] = useState(false)
   const [code, setCode] = useState('')
@@ -315,6 +334,7 @@ function ShoppingPanel({ shopping, list }) {
               Enter the family code to see what is already taken and mark what you are getting, so
               nobody buys the same thing twice.
             </p>
+            {error ? <CodeError>{error}</CodeError> : null}
           </div>
           <button
             type="button"
@@ -337,8 +357,7 @@ function ShoppingPanel({ shopping, list }) {
         >
           <p className="text-sm leading-relaxed text-dim text-pretty">
             <span className="text-beacon">{list.name}, no peeking!</span> Everyone else: use the
-            code your family picked for {list.name}&rsquo;s list. Each list has its own code, and if
-            a code is typed differently the list just shows up empty.
+            code your family picked for {list.name}&rsquo;s list. Each list has its own code.
           </p>
           <div className="mt-4 flex flex-col gap-3 sm:flex-row">
             <input
@@ -367,9 +386,7 @@ function ShoppingPanel({ shopping, list }) {
               {status === 'opening' ? 'OPENING…' : 'ENTER'}
             </button>
           </div>
-          {error ? (
-            <p className="readout mt-3 text-[11px] text-beacon">{error.toUpperCase()}</p>
-          ) : null}
+          {error ? <CodeError>{error}</CodeError> : null}
         </form>
       )}
     </div>
@@ -1018,7 +1035,7 @@ export function ChristmasIndex() {
 /** /christmas/:person — one person's list. */
 function ChristmasList({ list }) {
   const countdown = useCountdown()
-  const shopping = useShopping(list.scope)
+  const shopping = useShopping(list)
   const empty = list.totals.items === 0
 
   const readouts = [

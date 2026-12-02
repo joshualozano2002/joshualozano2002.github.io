@@ -16,6 +16,9 @@ export const olivia = {
   // family somehow picked the same code for both lists.
   scope: 'olivia',
   media: 'media/wishlist/olivia',
+  // Sealed with her list's real shopping code, so a mistyped code is refused
+  // rather than opening an empty list of its own.
+  check: 'DEZic6ayAJWYm+xoRc2AVXXRf8t248FAcJRkmXrU3VL12DDDpFKCn06CqE8Kdg==',
   groups: [
     {
       id: 'style',

@@ -128,6 +128,16 @@ async function unseal(key, blob) {
   }
 }
 
+/**
+ * True when `check` (a small value sealed with the list's real code) opens
+ * with this key. Lets the page turn away a mistyped code instead of quietly
+ * starting a separate, empty list under it. Guessing against it costs the
+ * same slow key derivation as guessing against the claims themselves.
+ */
+export async function codeMatches(key, check) {
+  return Boolean((await unseal(key, check))?.check)
+}
+
 export const configured = Boolean(GIFTS_URL)
 
 /**
