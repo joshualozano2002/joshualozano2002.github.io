@@ -29,6 +29,9 @@ export const joshua = {
   // its scope is empty: that keeps every existing claim where it was.
   scope: '',
   media: 'media/wishlist',
+  // Sealed with this list's real shopping code, so a mistyped code is refused
+  // rather than opening an empty list of its own.
+  check: 'GYyPIyq0Aoqqe1mWDcBv7p3UAEbbnaKt3rd2Ih4awleQ5VkSBi4c9rEZGihX+Q==',
   groups: [
     {
       id: 'wanted',
