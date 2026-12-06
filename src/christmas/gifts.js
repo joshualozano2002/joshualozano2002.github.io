@@ -67,8 +67,19 @@ const sha256Hex = async (s) => hex(await crypto.subtle.digest('SHA-256', enc.enc
 const b64 = (bytes) => btoa(String.fromCharCode(...bytes))
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
 
-/** Normalised so "Reindeer", " reindeer " and "REINDEER" are one list. */
-const normalise = (passphrase) => passphrase.trim().replace(/\s+/g, ' ').toLowerCase()
+/**
+ * Normalised so "Reindeer", " reindeer " and "REINDEER" are one list, and so
+ * anything that is not a letter or a number is ignored. Codes are plain words,
+ * but they get copied out of text messages, which drags along dashes, quotes,
+ * full stops and emoji ("— lantern whistle glows —"). Ignoring those leaves a
+ * real code exactly as it was, so nothing already claimed moves.
+ */
+const normalise = (passphrase) =>
+  passphrase
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
 
 /**
  * Derives the list id and encryption key. Nothing here touches the network.

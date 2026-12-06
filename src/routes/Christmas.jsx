@@ -361,11 +361,16 @@ function ShoppingPanel({ shopping, list }) {
           </p>
           <div className="mt-4 flex flex-col gap-3 sm:flex-row">
             <input
-              type="password"
+              // Visible on purpose: it is a shared family phrase, not a password,
+              // and seeing what was typed is how a typo gets caught.
+              type="text"
               value={code}
               onChange={(e) => setCode(e.target.value)}
               placeholder="Family code"
               autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               required
               className="readout min-h-12 min-w-0 flex-1 rounded-xs border border-hairline bg-panel px-3 text-base text-ink placeholder:text-mute sm:min-h-0 sm:py-2.5 sm:text-sm"
             />
